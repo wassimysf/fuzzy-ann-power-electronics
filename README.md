@@ -72,4 +72,4 @@ report_latex/  LaTeX source and PDF of the report
 
 ## Author
 
-Wassim Youssef, Master in Artificial Intelligence, ESIB, Saint-Joseph University of Beirut.
+Wassim Youssef
