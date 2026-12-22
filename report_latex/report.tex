@@ -1,0 +1,301 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{array}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdfauthor={Wassim Youssef},pdftitle={Fuzzy Logic and Artificial Neural Networks in Power Electronics}}
+\newcommand{\ms}{\,\mathrm{ms}}
+\begin{document}
+
+\title{Fuzzy Logic and Artificial Neural Networks in Power Electronics: A Structured Review and a Robustness-Verified Benchmark of Intelligent Voltage Controllers for a Non-Minimum-Phase Boost Converter}
+
+\author{\IEEEauthorblockN{Wassim Youssef}
+\IEEEauthorblockA{Master in Artificial Intelligence\\
+\'Ecole Sup\'erieure d'Ing\'enieurs de Beyrouth (ESIB), Saint-Joseph University of Beirut, Lebanon}}
+
+\maketitle
+
+\begin{abstract}
+Fuzzy logic (FL) and artificial neural networks (ANNs) are increasingly proposed for power-electronic converters, yet many published comparisons rely on weakly tuned linear baselines, averaged-only plant models and nominal-only tests. This paper first gives a structured review of FL and ANN roles across the design, control and maintenance of power converters. It then benchmarks four outer voltage controllers on a cycle-by-cycle switched model of a 24-to-48\,V, 200\,W boost converter with parasitics, digital delay and a common inner current loop: a robust PI designed on a validated small-signal model, a Mamdani fuzzy PI built with the course methodology, a neural model predictive controller (NN-MPC) based on a NARX model identified in series-parallel and then parallel mode with Levenberg--Marquardt training, and a 220-MAC ANN policy distilled from the NN-MPC by DAgger imitation learning with an equilibrium-preserving architecture that guarantees integral action. On 150 unseen randomized converters ($\pm$30\,\% $L$, $C$; 18--30\,V input; 25--100\,\% load), all controllers remain stable; the fuzzy PI lowers the 95th-percentile peak deviation by 31\,\% with respect to the PI while keeping its local stability margins, and the distilled ANN reduces the median integral absolute error by 84\,\% (6.2$\times$) and lies beyond the whole PI gain-sweep performance/noise frontier. The study also exposes practical pitfalls: optimization local minima induced by the right-half-plane zero, sensitivity to out-of-distribution references, and lightly damped behaviour at extreme parameter corners.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Boost converter, fuzzy logic control, neural networks, NARX identification, Levenberg--Marquardt, model predictive control, imitation learning, robustness, power electronics.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Switch-mode power converters process most of the electrical energy used in data centres, electric vehicles, renewable sources and consumer electronics. Their control is difficult for structural reasons: the averaged dynamics are bilinear in the duty cycle, the operating point moves with line and load, passive components drift with temperature and ageing, digital implementations add sampling and computation delays, and in boost-derived topologies the control-to-output transfer function has a right-half-plane (RHP) zero that limits the achievable bandwidth \cite{Erickson2020}. Classical design linearizes the averaged model around one operating point \cite{Erickson2020,Kanaan2005}; a single linear controller must then be detuned to remain stable over the whole envelope.
+
+FL and ANNs were proposed in the 1990s precisely for such plants \cite{Bose1994,So1996,Mattavelli1997}, and their use has grown rapidly: a recent survey reviewed more than 500 publications on artificial intelligence (AI) for power electronics \cite{Zhao2021}. FL encodes expert knowledge as linguistic rules \cite{Zadeh1965,Mamdani1975}; ANNs learn nonlinear mappings and dynamics from data \cite{Narendra1990,Bose2007}. However, two weaknesses recur in the literature: intelligent controllers are often compared with a PI that is neither robustly nor optimally tuned, and robustness and implementation cost are rarely quantified.
+
+The contributions of this work are fourfold: (i) a structured review of FL and ANN roles in power electronics; (ii) a reproducible switched-model benchmark in which all controllers share one plant, one inner current loop and one tuning objective; (iii) course-aligned designs---a Mamdani fuzzy PI whose small-signal behaviour is matched to a robust PI, a NARX model trained first in series-parallel and then in parallel mode through forward sensitivities, a NN-MPC, and a distilled ANN policy with guaranteed integral action; (iv) a Monte-Carlo, noise and computational-cost analysis that yields practical design guidelines.
+
+\section{FL and ANN in Power Electronics: A Structured Review}
+\subsection{Where intelligence enters the converter life cycle}
+Following \cite{Zhao2021}, applications can be grouped into \emph{design}, \emph{control} and \emph{maintenance}. In design, ANNs act as fast surrogates for reliability-oriented optimization \cite{Dragicevic2019} and as data-driven ``datasheets'' of magnetic core losses \cite{Li2023}. In control, they appear as controllers, estimators and tuners. In maintenance, physics-informed learning estimates degrading component parameters from converter waveforms \cite{Zhao2022}.
+
+\subsection{Fuzzy logic}
+Early fuzzy controllers for DC--DC converters used the error and its change as inputs and a diagonal rule table, and were validated experimentally against line and load disturbances \cite{So1996}. Mattavelli \emph{et al.} showed that a general-purpose fuzzy controller can match the small-signal response of standard regulators while improving the large-signal response under wide parameter variations \cite{Mattavelli1997}. Fuzzy control was also applied to phase-controlled converter drives \cite{Sousa1994}, and fuzzy gain scheduling of PID controllers \cite{ZhaoTomizuka1993} remains a popular way to adapt linear loops. Its strengths are transparency and the absence of training data; its weaknesses are heuristic tuning and the lack of systematic stability guarantees.
+
+\subsection{Artificial neural networks}
+Bose's perspective papers \cite{Bose2007,Bose2020} describe ANNs for feedback-signal estimation, PWM generation and control. Narendra and Parthasarathy formalized identification and control of dynamical systems with multilayer perceptrons, including the series-parallel and parallel identification structures \cite{Narendra1990}; Levenberg--Marquardt (LM) training \cite{Hagan1994} is the standard second-order method for small networks. Model predictive control (MPC) is attractive for converters \cite{Rodriguez2013} but computationally heavy; supervised imitation of MPC by an ANN removes most of this burden \cite{Novak2021}. ANN controllers trained with LM have been designed for grid-connected packed U-cell inverters \cite{Babaie2019}, and model-free neural adaptive control has been proposed for dual-active-bridge converters \cite{Iskandarani2022}. Neuro-fuzzy systems such as ANFIS \cite{Jang1993} combine both paradigms. Table~\ref{tab:review} summarizes the trade-offs.
+
+\begin{table}[!t]
+\caption{FL versus ANN for power-electronic control (synthesis of \cite{Bose1994,Zhao2021,Bose2007,Novak2021})}
+\label{tab:review}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{1.75cm}p{2.95cm}p{2.95cm}@{}}
+\toprule
+ & \textbf{Fuzzy logic} & \textbf{Neural networks}\\
+\midrule
+Knowledge & expert rules, linguistic & measured or simulated data\\
+Data need & none & large, must cover envelope\\
+Interpretability & high (rules, surface) & low (black box)\\
+Stability analysis & local, via PI equivalence & by testing, or Lyapunov designs\\
+Run-time cost & look-up table, $\sim$10 ops & tens to thousands of MAC\\
+Typical PE uses & DC--DC and drive loops, MPPT, gain scheduling & identification, estimation, MPC imitation, modulation, design surrogates, condition monitoring\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Benchmark System and Modeling}
+\subsection{Switched converter model}
+The plant (Fig.~\ref{fig:arch}, Table~\ref{tab:param}) is a 24-to-48\,V, 200\,W boost converter, a typical 48\,V bus stage. It is simulated cycle by cycle at $f_s=50$\,kHz with exact switching instants, centre-aligned PWM, conduction losses ($r_L$, $R_{on}$, $r_D$, $V_F$), capacitor ESR and diode blocking (discontinuous conduction is handled). Inductor current and output voltage are sampled at the PWM valley, where the sample equals the average current in continuous conduction, and every duty cycle is applied one period after sampling (computation delay). An inner average-current PI loop with feed-forward $d_{ff}=1-v_{in}/v_o$ runs at $f_s$ with a crossover of 2.5\,kHz; it is identical for all outer controllers, which update the current reference $i_{ref}\in[0,15]$\,A every $T_v=100\,\mu$s.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figs/fig_arch.pdf}
+\caption{Benchmark: boost stage with parasitics, shared inner current loop and the four interchangeable outer voltage controllers.}
+\label{fig:arch}
+\end{figure}
+
+\begin{table}[!t]
+\caption{Converter and baseline controller parameters}
+\label{tab:param}
+\centering\scriptsize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}ll|ll@{}}
+\toprule
+$V_{in}$ (range) & 24\,V (18--30\,V) & $L$, $r_L$ & 220\,$\mu$H, 40\,m$\Omega$\\
+$V_{ref}$, $P_n$ & 48\,V, 200\,W & $C$, $r_C$ & 470\,$\mu$F, 20\,m$\Omega$\\
+Load & 25--100\,\% (46--11.5\,$\Omega$) & $R_{on}$, $V_F$, $r_D$ & 15\,m$\Omega$, 0.6\,V, 20\,m$\Omega$\\
+$f_s$, $T_v$ & 50\,kHz, 100\,$\mu$s & Tolerances & $L$, $C$ $\pm$30\,\%\\
+Inner PI & $f_{ci}$ = 2.5\,kHz & Robust PI & $K_P$=0.90\,A/V, $K_I$=720\,s$^{-1}$A/V\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Averaged small-signal model and its validation}
+State-space averaging \cite{Erickson2020,Kanaan2005} with the inner loop closed gives the current-reference-to-output transfer function
+\begin{equation}
+G_{vi}(s)=\frac{\hat v_o}{\hat i_L}=\frac{(1-D)R}{2}\,\frac{1-s/\omega_z}{1+sRC/2},\quad \omega_z=\frac{(1-D)^2R}{L},
+\label{eq:gvi}
+\end{equation}
+multiplied by the inner closed loop and a half-sample delay. The RHP zero $\omega_z$ is lowest at low input voltage, full load and high inductance (902\,Hz at 18\,V, full load, $L$+30\,\%). Eq.~\eqref{eq:gvi} was verified by injecting small sinusoidal perturbations into $i_{ref}$ of the switched model and extracting the response by discrete Fourier transform (Fig.~\ref{fig:bode}): magnitude and phase agree within 1.4\,dB and 5$^\circ$ up to 1\,kHz (within about 1\,dB around crossover), at both the nominal point and the worst corner.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figs/fig_bode.pdf}
+\caption{Validation of the averaged model \eqref{eq:gvi} against frequency responses measured on the switched model (simulated network analyser).}
+\label{fig:bode}
+\end{figure}
+
+\section{Controller Designs}
+\subsection{Robust PI baseline and simulation-optimized PI}
+The baseline PI, $i_{ref}=K_Pe+K_I\!\int\!e$ with anti-windup, was designed on the validated model by maximizing the minimum crossover frequency over $\Omega$, the set of 81 corners ($V_{in}\in\{18,24,30\}$\,V, three loads, $L$ and $C$ scaled by $\{0.7,1,1.3\}$), subject to a phase margin of at least 45$^\circ$ and a gain margin of at least 10\,dB at every corner. The result, $K_P=0.90$\,A/V and $K_I=720$\,A/(V$\cdot$s), gives crossover frequencies of 121--317\,Hz: this is the bandwidth price of covering the whole envelope with one linear controller. For a fair comparison, a second PI (``PI-opt'') was tuned by Nelder--Mead on the same simulation objective $J$ as the fuzzy controller,
+\begin{equation}
+J=\sum_{s=1}^{4}\sum_{\text{events}}\mathrm{IAE}+200\,[\Delta v_{pp}-0.25]^+ +50\,[\Delta v_{max}-12]^+,
+\label{eq:J}
+\end{equation}
+over four training scenarios (nominal, worst corner, opposite corner, line steps); $[\cdot]^+$ denotes $\max(0,\cdot)$. It yields $K_P=0.99$, $K_I=3884$, but the validated model predicts that its phase margin falls to 9$^\circ$ at the worst corner---a reminder that simulation-tuned controllers can over-fit their training scenarios.
+
+\subsection{Mamdani fuzzy PI (course methodology)}
+The fuzzy controller is incremental: $u(k)=u(k-1)+G_{\Delta u}\Phi\big(G_e e(k),\,G_{\Delta e}\Delta e(k)\big)$. Both inputs and the output use five triangular sets labelled TN, PN, Z, PP, TP, and the rule base is the canonical diagonal table of the course (Table~\ref{tab:rules}). Inference uses Mamdani min implication, max aggregation and centroid defuzzification \cite{Mamdani1975}; for deployment $\Phi$ is stored as a $201\times201$ look-up table with bilinear interpolation. Near the origin the surface is linear, $\Phi\approx\alpha e_n+\beta\Delta e_n$, so the controller is locally a PI with
+\begin{equation}
+K_IT_v=G_{\Delta u}\,\alpha\,G_e,\qquad K_P=G_{\Delta u}\,\beta\,G_{\Delta e}.
+\label{eq:equiv}
+\end{equation}
+Eq.~\eqref{eq:equiv} was imposed with the robust PI gains, so the fuzzy controller inherits the PI's $\ge$45$^\circ$ phase margin locally over $\Omega$. Only the shape of the sets was optimized for large-signal performance on $J$: the apices of PN/PP, the output apices and $G_e$. The result (Fig.~\ref{fig:flc}: $G_e$=0.438\,V$^{-1}$, input apices $\pm$0.85, output apices $\pm$0.10, $\alpha=\beta=0.128$) has a transparent linguistic meaning: small-to-medium errors produce gentle, PI-like corrections, whereas a very large error whose trend has the same sign triggers up to about 4$\times$ the output predicted by the local linear gain.
+
+\begin{table}[!t]
+\caption{Fuzzy rule base (rows $\Delta e$, columns $e$), as in Ch.~5}
+\label{tab:rules}
+\centering\footnotesize
+\begin{tabular}{c|ccccc}
+\toprule
+$\Delta e\backslash e$ & TN & PN & Z & PP & TP\\
+\midrule
+TN & TN & TN & PN & PN & Z\\
+PN & TN & PN & PN & Z & PP\\
+Z & PN & PN & Z & PP & PP\\
+PP & PN & Z & PP & PP & TP\\
+TP & Z & PP & PP & TP & TP\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.92\textwidth]{figs/fig_flc.pdf}
+\caption{Optimized Mamdani fuzzy PI: input and output fuzzy sets (course labels) and the resulting control surface.}
+\label{fig:flc}
+\end{figure*}
+
+\subsection{NARX neural identification}
+Following Ch.~4 of the course and \cite{Narendra1990}, the converter (with its inner loop) is identified as a two-output NARX model
+\begin{equation}
+\begin{bmatrix}\Delta\hat v_o(k{+}1)\\ \Delta\hat i_L(k{+}1)\end{bmatrix}=\mathcal N_\theta\big(\varphi(k)\big),
+\label{eq:narx}
+\end{equation}
+with regressor $\varphi(k)=[v_o(k..k{-}2)$, $i_L(k..k{-}2)$, $u(k..k{-}2)$, $v_{in}(k)]$ and
+$\mathcal N_\theta$ a 10-16-2 tanh multilayer perceptron with 210 parameters. Data (200\,000 samples) come from closed-loop APRBS reference and current-dither experiments on 80 converters with randomized $L$ and $C$ ($\pm$35\,\%), random line and random load (domain randomization), so that the model infers the actual dynamics from its regressors. Stage~1 is series-parallel LM training \cite{Hagan1994}. Because a good one-step predictor can drift over a horizon, stage~2 re-trains in \emph{parallel mode}: the model is rolled out over $H$ steps on its own predictions and LM minimizes the multi-step error, with exact Jacobians from forward sensitivities,
+\begin{equation}
+\frac{d\hat y(k{+}1)}{d\theta}=\frac{\partial\mathcal N}{\partial\theta}+\sum_{l=0}^{2}\frac{\partial\mathcal N}{\partial\hat y(k{-}l)}\frac{d\hat y(k{-}l)}{d\theta},
+\label{eq:sens}
+\end{equation}
+which is the ``sensitivity network'' of the course, applied with a curriculum $H=10\rightarrow25$. On test windows, the 2.5\,ms (25-step) prediction error drops from 1.07\,V to 0.73\,V (Fig.~\ref{fig:narx}). Long free runs of $v_o$ are not meaningful here, because the load is an unmeasured, slowly varying state; the receding-horizon controller re-anchors the predictions at every sample.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.95\textwidth]{figs/fig_narx.pdf}
+\caption{NARX identification. Left: multi-step prediction error versus horizon after series-parallel training and after parallel-mode fine-tuning. Right: 25-step predictions (2.5\,ms) restarted every 3.5\,ms on an independent validation experiment.}
+\label{fig:narx}
+\end{figure*}
+
+\subsection{Neural model predictive control (NN-MPC)}
+At every $T_v$, the NN-MPC solves
+\begin{multline}
+\min_{u_1,u_2}\;\sum_{j=1}^{N}\big(V_{ref}-\hat v_o(k{+}j)\big)^2+\lambda\big(\Delta u_1^2+\Delta u_2^2\big)\\
++\rho\sum_{j=1}^{N}\big[\hat i_L(k{+}j)-I_{max}\big]_+^2
+\label{eq:mpc}
+\end{multline}
+with $N=20$ (2\,ms), move blocking ($u_1$ for three steps, then $u_2$), $\lambda=0.2$ and the box constraint $0\le u\le I_{max}$. Offset-free tracking is obtained by adding to each predicted increment a filtered one-step prediction error $\varepsilon(k)$ (gain 0.1, decaying as $0.7^j$ along the horizon). A key observation is that the RHP zero creates local minima at the actuator bounds: after a large load drop a pure Gauss--Newton solver remained at $u=0$ for 6\,ms, because raising the current first lowers $v_o$ within the horizon. A coarse candidate search over seven current levels before three projected Gauss--Newton iterations removed every such failure. The cost is about 67\,000 multiply--accumulate operations (MAC) per step.
+
+\subsection{Distilled ANN policy with guaranteed integral action}
+To make the controller implementable, a compact network is trained to imitate the NN-MPC \cite{Novak2021}. With the feature vector
+\begin{equation*}
+\begin{aligned}
+x(k)=\big[&e(k),\,e(k{-}1),\,v_o,\,i_L(k),\,i_L(k{-}1),\\
+&v_{in},\,u(k{-}1),\,\Delta u(k{-}1)\big],
+\end{aligned}
+\end{equation*}
+the policy uses the equilibrium-preserving structure
+\begin{equation}
+u(k)=\mathrm{sat}\big[u(k{-}1)+g_\theta(x(k))-g_\theta(x(k)|_{e=0})\big],
+\label{eq:policy}
+\end{equation}
+where $g_\theta$ is an 8-10-1 perceptron. Because the increment vanishes whenever $e(k)=e(k{-}1)=0$, the steady state is necessarily at zero error (integral action) at any operating point. Data are aggregated with DAgger \cite{Ross2011}: four iterations of closed-loop episodes on randomized converters, in which the student increasingly drives the plant while the teacher labels the visited states (126\,000 samples), followed by LM training. The policy costs 220\,MAC per step.
+
+\section{Results}
+\subsection{Benchmark transients}
+Fig.~\ref{fig:trans} and Table~\ref{tab:bench} report load steps (50$\rightarrow$100$\rightarrow$25\,\%), line steps (24$\rightarrow$18$\rightarrow$30\,V) and the worst corner. Compared with the robust PI, the fuzzy PI lowers the peak deviation by 21--28\,\% on load and line steps and more than halves the IAE at the worst-corner load-up step, behaving as designed: the nonlinear gain acts only when errors are large. The neural controllers are much faster: NN-MPC and ANN settle within about 0.6--1.5\,ms instead of 3.6--3.8\,ms, with 47--65\,\% smaller peak deviations. At the worst corner, both learned controllers show lightly damped ringing near 1\,kHz (close to the RHP zero), whereas the PI and the fuzzy PI remain well damped.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figs/fig_transients.pdf}
+\caption{Output-voltage transients of the switched converter for the four controllers (each event applied at $t$=1\,ms of its window).}
+\label{fig:trans}
+\end{figure*}
+
+\begin{table*}[!t]
+\caption{Benchmark transients on the switched model: peak deviation (V) / 1\,\% settling time (ms) / IAE (V$\cdot$ms)}
+\label{tab:bench}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & \multicolumn{2}{c}{Load steps ($V_{in}$=24\,V)} & \multicolumn{2}{c}{Line steps (full load)} & \multicolumn{2}{c}{Worst corner (18\,V, $L$+30\,\%, $C$$-$30\,\%)}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Controller & 50$\rightarrow$100\,\% & 100$\rightarrow$25\,\% & 24$\rightarrow$18\,V & 18$\rightarrow$30\,V & 50$\rightarrow$100\,\% & 100$\rightarrow$25\,\%\\
+\midrule
+PI (robust) & 2.41 / 3.76 / 6.3 & 3.97 / 3.84 / 10.9 & 1.51 / 3.82 / 4.6 & 2.83 / 3.62 / 6.8 & 3.34 / 4.02 / 8.3 & 5.57 / 3.84 / 14.2\\
+PI (sim.-opt.) & 1.69 / 2.46 / 2.6 & 2.58 / 3.08 / 4.3 & 1.08 / 2.76 / 2.4 & 2.04 / 2.18 / 2.5 & 2.87 / 3.30 / 4.2 & 4.05 / 4.06 / 6.0\\
+Fuzzy (Mamdani) & 1.75 / 2.98 / 3.8 & 2.86 / 2.72 / 6.2 & 1.11 / 3.64 / 3.7 & 2.23 / 2.38 / 3.4 & 3.05 / 1.68 / 3.8 & 4.96 / 3.76 / 12.0\\
+NN-MPC & \textbf{1.01} / \textbf{0.68} / 1.3 & \textbf{1.40} / \textbf{0.82} / 2.4 & \textbf{0.63} / \textbf{0.60} / 3.0 & \textbf{1.29} / \textbf{0.60} / 1.5 & \textbf{2.26} / 5.00 / 6.0 & \textbf{2.87} / 1.46 / 3.6\\
+ANN policy & 1.13 / 0.74 / \textbf{0.9} & 1.58 / 1.10 / \textbf{1.3} & 0.79 / 1.16 / \textbf{1.0} & 1.50 / 1.46 / 1.8 & 2.32 / \textbf{0.82} / 4.9 & 3.05 / \textbf{1.26} / \textbf{2.3}\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Monte-Carlo robustness and noise}
+Each controller was then tested on 150 unseen converters drawn with seeds independent of all training ($L$, $C$ uniform in $\pm$30\,\%, $V_{in}$ in 18--30\,V, a random load step between 25 and 100\,\% followed by a random line step), without and with sensor noise ($\sigma_v$=30\,mV, $\sigma_i$=20\,mA). All controllers were stable in all cases (Table~\ref{tab:mc}, Fig.~\ref{fig:mc}). The fuzzy PI does not improve the median IAE, but it lowers the 95th-percentile IAE by 19\,\% and the 95th-percentile peak deviation by 31\,\% compared with the robust PI, with less current-reference jitter (0.018 vs.\ 0.021\,A). The NN-MPC achieves the smallest peak deviations. The ANN policy reduces the median IAE by 84\,\% compared with the PI and by 60\,\% compared with PI-opt, and keeps the best median IAE under noise.
+
+To check that this gain is not simply ``more gain'', the robust PI gains were scaled by $\kappa\in[0.5,5]$ (Fig.~\ref{fig:mc}, right). Higher gains lower the IAE but amplify noise, and at $\kappa=5$ the 95th-percentile IAE explodes (some cases become nearly unstable). The ANN policy lies beyond this linear frontier, particularly in the tail (95th percentile 1.48 vs.\ 2.25\,V$\cdot$ms for the best stable PI, $\kappa=4$, at similar jitter), which is the benefit of implicit gain scheduling learned over the whole envelope. The NN-MPC, in contrast, is the most noise-sensitive controller (0.18\,A jitter).
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figs/fig_mc.pdf}
+\caption{Left: IAE distributions on 150 unseen randomized converters (boxes: interquartile range; whiskers: 5th--95th percentile). Right: performance versus noise sensitivity; filled markers show the median, hollow markers the 95th percentile; the line is the PI gain sweep.}
+\label{fig:mc}
+\end{figure*}
+
+\begin{table}[!t]
+\caption{Monte Carlo (150 unseen cases), noise and cost}
+\label{tab:mc}
+\centering\footnotesize
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & Stable & \multicolumn{2}{c}{IAE (V$\cdot$ms)} & $\Delta v$ p95 & IAE med. & MAC/\\
+Controller & cases & med. & p95 & (V) & noisy & step\\
+\midrule
+PI (robust) & 150 & 4.02 & 10.66 & 2.98 & 4.27 & 4\\
+PI (sim.-opt.) & 150 & 1.63 & 4.49 & 1.90 & 2.08 & 4\\
+Fuzzy PI & 150 & 4.38 & 8.66 & 2.07 & 4.90 & LUT\\
+NN-MPC & 150 & 1.85 & 5.35 & \textbf{1.12} & 2.09 & 67\,328\\
+ANN policy & 150 & \textbf{0.65} & \textbf{1.48} & 1.26 & \textbf{1.51} & 220\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Soft start: an out-of-distribution test}
+With a 10\,ms soft-start ramp from $V_{in}$ to 48\,V, the PI-type and fuzzy controllers track within 1.4--1.9\,V. The NN-MPC (2.4\,V) and especially the ANN policy (6.1\,V) lag the ramp, although neither overshoots: ramps were absent from their training data, and the MPC assumes a constant reference over its horizon. This illustrates that a learned controller is only as general as its training distribution; reference preview or ramp episodes in DAgger would remove the issue.
+
+\section{Discussion and Design Guidelines}
+\emph{1) The baseline decides the headline.} Against the robustly tuned PI, every intelligent controller looks strong; against a simulation-optimized PI, the median benefit of the fuzzy controller vanishes. Comparisons should report both baselines and the gain-sweep frontier.
+
+\emph{2) FL as a certifiable nonlinear PI.} Matching the fuzzy surface to a robust PI near the origin \eqref{eq:equiv} preserves local margins and keeps the rule base readable; the gain comes in the tails (large disturbances) and in lower noise sensitivity, not in the median.
+
+\emph{3) The RHP zero shapes AI control.} Direct inverse control (Ch.~4) cannot be applied to the boost output voltage, because its zero dynamics are unstable; predictive control must use horizons longer than the initial undershoot and must avoid the bound-induced local minima reported above.
+
+\emph{4) Data coverage and verification.} Domain randomization made the NARX model and the ANN policy robust to $\pm$30\,\% tolerances, but behaviour at the extreme corner was lightly damped and ramps were out of distribution. Monte-Carlo verification on unseen plants is indispensable before deployment.
+
+\emph{5) Implementation.} The fuzzy look-up table and the 220-MAC policy (about 1\,000 clock cycles including tanh approximations, i.e.\ roughly 5\,$\mu$s on a 200\,MHz floating-point DSP, an estimate rather than a measurement) fit easily in the 100\,$\mu$s budget. The 67\,k-MAC NN-MPC does not fit on a low-cost MCU at 10\,kHz, which motivates distillation.
+
+\section{Conclusion}
+FL and ANNs are complementary tools for power converters. On a rigorously modeled, robustness-verified benchmark, a course-style Mamdani fuzzy PI improved worst-case large-signal behaviour while inheriting the stability margins of a robust PI. A NARX/NN-MPC pipeline delivered the best instantaneous disturbance rejection, and its 220-MAC distilled ANN policy reduced the median IAE by 84\,\% with guaranteed integral action and a cost compatible with low-cost DSPs. Future work includes hardware-in-the-loop and experimental validation, reference-preview and constraint-aware imitation, ANFIS or type-2 fuzzy tuning, and Lyapunov-certified or physics-informed neural controllers.
+
+\begin{thebibliography}{99}
+\footnotesize
+\bibitem{Erickson2020} R. W. Erickson and D. Maksimovi\'c, \emph{Fundamentals of Power Electronics}, 3rd ed. Cham, Switzerland: Springer, 2020.
+\bibitem{Kanaan2005} H. Y. Kanaan, K. Al-Haddad, and F. Fnaiech, ``Modelling and control of three-phase/switch/level fixed-frequency PWM rectifier: State-space averaged model,'' \emph{IEE Proc.--Electr. Power Appl.}, vol. 152, no. 3, pp. 551--557, May 2005.
+\bibitem{Bose1994} B. K. Bose, ``Expert system, fuzzy logic, and neural network applications in power electronics and motion control,'' \emph{Proc. IEEE}, vol. 82, no. 8, pp. 1303--1323, Aug. 1994.
+\bibitem{So1996} W.-C. So, C. K. Tse, and Y.-S. Lee, ``Development of a fuzzy logic controller for DC/DC converters: Design, computer simulation, and experimental evaluation,'' \emph{IEEE Trans. Power Electron.}, vol. 11, no. 1, pp. 24--32, Jan. 1996.
+\bibitem{Mattavelli1997} P. Mattavelli, L. Rossetto, G. Spiazzi, and P. Tenti, ``General-purpose fuzzy controller for DC--DC converters,'' \emph{IEEE Trans. Power Electron.}, vol. 12, no. 1, pp. 79--86, Jan. 1997.
+\bibitem{Zhao2021} S. Zhao, F. Blaabjerg, and H. Wang, ``An overview of artificial intelligence applications for power electronics,'' \emph{IEEE Trans. Power Electron.}, vol. 36, no. 4, pp. 4633--4658, Apr. 2021.
+\bibitem{Zadeh1965} L. A. Zadeh, ``Fuzzy sets,'' \emph{Inf. Control}, vol. 8, no. 3, pp. 338--353, 1965.
+\bibitem{Mamdani1975} E. H. Mamdani and S. Assilian, ``An experiment in linguistic synthesis with a fuzzy logic controller,'' \emph{Int. J. Man-Mach. Stud.}, vol. 7, no. 1, pp. 1--13, 1975.
+\bibitem{Narendra1990} K. S. Narendra and K. Parthasarathy, ``Identification and control of dynamical systems using neural networks,'' \emph{IEEE Trans. Neural Netw.}, vol. 1, no. 1, pp. 4--27, Mar. 1990.
+\bibitem{Bose2007} B. K. Bose, ``Neural network applications in power electronics and motor drives---An introduction and perspective,'' \emph{IEEE Trans. Ind. Electron.}, vol. 54, no. 1, pp. 14--33, Feb. 2007.
+\bibitem{Dragicevic2019} T. Dragi\v{c}evi\'c, P. Wheeler, and F. Blaabjerg, ``Artificial intelligence aided automated design for reliability of power electronic systems,'' \emph{IEEE Trans. Power Electron.}, vol. 34, no. 8, pp. 7161--7171, Aug. 2019.
+\bibitem{Li2023} H. Li \emph{et al.}, ``How MagNet: Machine learning framework for modeling power magnetic material characteristics,'' \emph{IEEE Trans. Power Electron.}, vol. 38, 2023.
+\bibitem{Zhao2022} S. Zhao, Y. Peng, Y. Zhang, and H. Wang, ``Parameter estimation of power electronic converters with physics-informed machine learning,'' \emph{IEEE Trans. Power Electron.}, vol. 37, no. 10, pp. 11567--11578, Oct. 2022.
+\bibitem{Sousa1994} G. C. D. Sousa and B. K. Bose, ``A fuzzy set theory based control of a phase-controlled converter DC machine drive,'' \emph{IEEE Trans. Ind. Appl.}, vol. 30, no. 1, pp. 34--44, Jan. 1994.
+\bibitem{ZhaoTomizuka1993} Z.-Y. Zhao, M. Tomizuka, and S. Isaka, ``Fuzzy gain scheduling of PID controllers,'' \emph{IEEE Trans. Syst., Man, Cybern.}, vol. 23, no. 5, pp. 1392--1398, 1993.
+\bibitem{Bose2020} B. K. Bose, ``Artificial intelligence techniques: How can it solve problems in power electronics?: An advancing frontier,'' \emph{IEEE Power Electron. Mag.}, vol. 7, no. 4, pp. 19--27, Dec. 2020.
+\bibitem{Hagan1994} M. T. Hagan and M. B. Menhaj, ``Training feedforward networks with the Marquardt algorithm,'' \emph{IEEE Trans. Neural Netw.}, vol. 5, no. 6, pp. 989--993, Nov. 1994.
+\bibitem{Rodriguez2013} J. Rodriguez \emph{et al.}, ``State of the art of finite control set model predictive control in power electronics,'' \emph{IEEE Trans. Ind. Informat.}, vol. 9, no. 2, pp. 1003--1016, May 2013.
+\bibitem{Novak2021} M. Novak and T. Dragi\v{c}evi\'c, ``Supervised imitation learning of finite-set model predictive control systems for power electronics,'' \emph{IEEE Trans. Ind. Electron.}, vol. 68, no. 2, pp. 1717--1723, Feb. 2021.
+\bibitem{Babaie2019} M. Babaie, F. Sebaaly, M. Sharifzadeh, H. Y. Kanaan, and K. Al-Haddad, ``Design of an artificial neural network control based on Levenberg--Marquardt algorithm for grid-connected packed U-cell inverter,'' in \emph{Proc. IEEE Int. Conf. Ind. Technol. (ICIT)}, 2019.
+\bibitem{Iskandarani2022} H. Iskandarani and H. Y. Kanaan, ``Model-free neural-network-based adaptive control for single-phase dual-active-bridge converter,'' in \emph{Proc. IEEE 1st IES Annu. On-Line Conf. (ONCON)}, 2022, pp. 1--7.
+\bibitem{Jang1993} J.-S. R. Jang, ``ANFIS: Adaptive-network-based fuzzy inference system,'' \emph{IEEE Trans. Syst., Man, Cybern.}, vol. 23, no. 3, pp. 665--685, 1993.
+\bibitem{Ross2011} S. Ross, G. Gordon, and D. Bagnell, ``A reduction of imitation learning and structured prediction to no-regret online learning,'' in \emph{Proc. 14th Int. Conf. Artif. Intell. Statist. (AISTATS)}, 2011, pp. 627--635.
+\end{thebibliography}
+
+\end{document}

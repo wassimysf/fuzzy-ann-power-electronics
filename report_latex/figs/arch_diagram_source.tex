@@ -1,0 +1,36 @@
+\documentclass[border=3pt]{standalone}
+\usepackage[siunitx]{circuitikz}
+\usepackage{times}
+\usetikzlibrary{arrows.meta,calc}
+\begin{document}
+\begin{circuitikz}[font=\small, >=Stealth, scale=0.85, transform shape]
+\ctikzset{bipoles/length=0.85cm}
+% power stage
+\draw (0,0) to[V, l_=$v_{in}$, invert] (0,2.4) to[R, l=$r_L$] (1.5,2.4) to[L, l=$L$, i>^=$i_L$] (3.2,2.4) -- (3.8,2.4)
+      to[D, l=$D$] (5.4,2.4) -- (6.9,2.4) to[R, l_=$R$] (6.9,0) -- (0,0);
+\node[nigfete, anchor=D] (sw) at (3.8,1.75) {};
+\draw (3.8,2.4) -- (sw.D); \draw (sw.S) -- (3.8,0);
+\node[right, font=\footnotesize] at (4.05,1.25) {$S$};
+\draw (5.4,2.4) to[R, l=$r_C$] (5.4,1.2) to[C, l=$C$] (5.4,0);
+\draw (6.9,2.4) -- (7.8,2.4) node[ocirc]{} node[above] {$v_o$};
+\draw (6.9,0) -- (7.8,0) node[ocirc]{};
+\node[font=\footnotesize, gray] at (3.4,-0.45) {boost stage: 24\,V $\rightarrow$ 48\,V, 200\,W, $f_s$ = 50\,kHz};
+% control row
+\tikzset{blk/.style={draw, rounded corners=2pt, minimum height=1.05cm, align=center, font=\footnotesize}}
+\node[blk, fill=gray!10, minimum width=2.3cm] (pwm) at (1.3,-2.2) {centre-aligned PWM\\ (1-period delay)};
+\node[blk, fill=gray!10, minimum width=2.7cm] (inn) at (4.6,-2.2) {inner current PI\\ + f.f. $1-v_{in}/v_o$\\ $T_s$ = 20\,$\mu$s};
+\node[blk, fill=blue!7, draw=blue!60!black, minimum width=3.1cm] (out) at (8.5,-2.2) {outer voltage controller\\ \textbf{PI $|$ FLC $|$ NN-MPC $|$ ANN}\\ $T_v$ = 100\,$\mu$s};
+\draw[->] (out.west) -- node[above, font=\footnotesize] {$i_{ref}$} node[below, font=\scriptsize] {$\le I_{max}$} (inn.east);
+\draw[->] (inn.west) -- node[above, font=\footnotesize] {$d$} (pwm.east);
+\draw[->] (pwm.north) |- (sw.G) node[pos=0.75, above, font=\footnotesize] {gate};
+\draw[<-] (out.east) -- ++(0.7,0) node[right, font=\footnotesize] {$V_{ref}$};
+% sensing (labelled taps)
+\draw[->, densely dashed, blue!60!black] (7.8,2.4) -- (9.6,2.4) -- (9.6,-1.4) -- (9.0,-1.4) -- (9.0,-1.67) ;
+\node[font=\footnotesize, blue!60!black, align=left, right] at (9.6,0.7) {$v_o$, $v_{in}$\\ sampled};
+\draw[->, densely dashed, blue!60!black] (2.55,2.7) -- (2.55,3.1) -- (-0.8,3.1) -- (-0.8,-1.25) -- (4.3,-1.25) -- (4.3,-1.67);
+\node[font=\footnotesize, blue!60!black, above] at (1.0,3.1) {$i_L$ sampled at PWM valley (= average in CCM)};
+\draw[->, densely dashed, blue!60!black] (5.2,-1.25) -- (8.0,-1.25) -- (8.0,-1.67);
+\fill[blue!60!black] (5.2,-1.25) circle (0pt);
+\draw[densely dashed, blue!60!black] (4.3,-1.25) -- (5.2,-1.25);
+\end{circuitikz}
+\end{document}

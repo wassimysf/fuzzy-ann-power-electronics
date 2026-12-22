@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.DS_Store
+data/id_data*.npy
+report_latex/*.aux
+report_latex/*.log
+report_latex/*.out
